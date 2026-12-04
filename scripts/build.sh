@@ -84,7 +84,7 @@ fi
 
 # Log2 of a circuit's largest allowed size: crossing a power of two doubles
 # proving time and memory.
-max_log_size() { case "$1" in oidc-telegram) echo 18 ;; esac; }
+max_log_size() { case "$1" in bearer-link) echo 16 ;; oidc-telegram) echo 18 ;; esac; }
 
 PLATFORMS="$ROOT/lib/identity/platforms.json"
 HANDLES="$ROOT/lib/identity/handles.json"
