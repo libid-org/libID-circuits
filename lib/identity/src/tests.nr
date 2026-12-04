@@ -380,6 +380,21 @@ fn sha256_bounded_agrees_with_sha256_var_at_every_length() {
     for len in 0..56 {
         assert(sha256_bounded(msg55, len) == sha256_var(msg55, len));
     }
+    // Buffers ending where the padding and the bit length share the last block's final words.
+    let mut msg56: [u8; 56] = [0; 56];
+    for i in 0..56 {
+        msg56[i] = 0xfc - i as u8;
+    }
+    for len in 0..57 {
+        assert(sha256_bounded(msg56, len) == sha256_var(msg56, len));
+    }
+    let mut msg63: [u8; 63] = [0; 63];
+    for i in 0..63 {
+        msg63[i] = 0xfb - i as u8;
+    }
+    for len in 0..64 {
+        assert(sha256_bounded(msg63, len) == sha256_var(msg63, len));
+    }
 }
 
 #[test(should_fail_with = "message longer than its buffer")]
