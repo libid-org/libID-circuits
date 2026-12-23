@@ -1,8 +1,8 @@
 name: Release
 
-# Publishing a GitHub Release tagged v<version> builds the artifacts FROM
-# SOURCE with the pinned toolchain, packages them, and attaches them to that
-# release:
+# Pushing a tag v<version> on a commit of main builds the artifacts FROM SOURCE
+# with the pinned toolchain, packages them, and publishes them as the GitHub
+# release of that tag:
 #
 #   libid-circuits-<version>-<circuit>.tar.gz   one per circuit, containing
 #                                               <package>.json, vk, vk_hash,
@@ -30,58 +30,50 @@ name: Release
 # comment, so a moved tag cannot change what executes.
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
+
+concurrency:
+  # One run per tag at a time: a second one waits and finds the release.
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
-  # softprops/action-gh-release uploads assets to the triggering release.
+  # scripts/publish-release.sh creates and publishes the release.
   contents: write
 
 jobs:
   publish-artifacts:
-    name: Build, package and upload artifacts
+    name: Build, package and publish artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history, so origin/main is present for the ancestry check.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The tag is on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse HEAD)"
+          git merge-base --is-ancestor "$commit" origin/main || {
+            echo "::error::$TAG targets $commit, which is not on main; a release is published only from main"
+            exit 1
+          }
+          echo "tag: $TAG  commit: $commit (on main)"
 
       - name: Read toolchain pins
         run: cat toolchain.env | grep -E '^(NARGO|BB)_VERSION=' >> "$GITHUB_ENV"
 
-      # Same cache + install steps as ci.yml, same key — a release run on a
-      # warm cache installs nothing.
-      - name: Cache Noir toolchains
-        id: noir-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.nargo
-            ~/.bb
-          key: noir-${{ runner.os }}-nargo-${{ env.NARGO_VERSION }}-bb-${{ env.BB_VERSION }}
-
-      - name: Install nargo (pinned)
-        if: steps.noir-cache.outputs.cache-hit != 'true'
+      - name: Install nargo and bb (pinned by sha256)
         run: |
           set -euo pipefail
-          curl -L https://raw.githubusercontent.com/noir-lang/noirup/main/install | bash
-          export PATH="$HOME/.nargo/bin:$PATH"
-          noirup --version "${NARGO_VERSION}"
-          nargo --version
-
-      - name: Install barretenberg (pinned)
-        if: steps.noir-cache.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          curl -L https://raw.githubusercontent.com/AztecProtocol/aztec-packages/master/barretenberg/bbup/install | bash
-          export PATH="$HOME/.bb:$PATH"
-          bbup --version "${BB_VERSION}"
-          bb --version
-
-      - name: Put Noir toolchains on PATH
-        run: |
-          set -euo pipefail
-          echo "$HOME/.nargo/bin" >> "$GITHUB_PATH"
-          echo "$HOME/.bb" >> "$GITHUB_PATH"
+          ./scripts/install-toolchain.sh "$RUNNER_TEMP/noir/bin"
+          echo "$RUNNER_TEMP/noir/bin" >> "$GITHUB_PATH"
 
       - name: Verify pinned toolchain versions
         run: |
@@ -98,7 +90,7 @@ jobs:
 
       - name: Package tarballs and manifest
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           version="${TAG#v}"
@@ -141,9 +133,10 @@ jobs:
           cat dist/manifest.json
           ls -la dist/
 
-      - name: Upload release assets
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
-        with:
-          files: |
-            dist/libid-circuits-*.tar.gz
-            dist/manifest.json
+      # Last, so that a published release always holds every file.
+      - name: Publish the release
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: ./scripts/publish-release.sh "$TAG" dist
