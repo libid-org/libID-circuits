@@ -74,7 +74,9 @@ The script refuses a fixture without that marker.
 
 ```
 NARGO_VERSION=1.0.0
+NARGO_SHA256=a62f5b44a6db8ca8f0c20f841aa788ea56776e5aaf2ebd672c02dcf397901264
 BB_VERSION=6.0.0
+BB_SHA256=6a310ede6457cf47e6dcf11f8d6b59dd709328c272a70c03afb1417c5a798b67
 ```
 
 Install exactly those:
@@ -85,6 +87,10 @@ noirup --version 1.0.0
 curl -L https://raw.githubusercontent.com/AztecProtocol/aztec-packages/master/barretenberg/bbup/install | bash
 bbup --version 6.0.0
 ```
+
+On x86_64 Linux, `scripts/install-toolchain.sh <bin-dir>` installs both from
+their release archives and refuses one whose sha256 is not `toolchain.env`'s.
+Both workflows install this way.
 
 The two pins are one pair: bb reads only the ACIR its paired compiler
 writes. Noir 1.0.0 tests against bb 6.0.0 (`scripts/install_bb.sh` at the
@@ -203,8 +209,12 @@ synthetic RSA-2048 key, its constants in `scripts/oidc_fixture.py`, for the fixt
 
 ## Releases
 
-Publishing a GitHub Release tagged `v<version>` builds the artifacts from
-source with the pinned toolchain (`scripts/build.sh`) and attaches:
+To release, push the tag `v<version>` on a commit of `main`. The release
+workflow builds the artifacts from source with the pinned toolchain
+(`scripts/build.sh`) and, as its last step, publishes the GitHub release with
+the files below. A tag on any other commit fails the run. A draft release made
+for the tag beforehand keeps its title and notes; a run that fails part-way
+leaves a draft.
 
 - `libid-circuits-<version>-<circuit>.tar.gz` — one per circuit, containing
   `<package>.json`, `vk`, `vk_hash`, `<Contract>.sol`, `platforms.json` and
