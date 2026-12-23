@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Install the pinned nargo, noir-execute and bb into <bin-dir>, each from its x86_64 Linux
-# release archive, refusing an archive whose sha256 is not toolchain.env's.
+# Install the pinned nargo, noir-execute and bb into <bin-dir> from their
+# x86_64 Linux release archives, refusing an archive whose sha256 is not
+# toolchain.env's.
 #
 # Usage:
 #   scripts/install-toolchain.sh <bin-dir>
