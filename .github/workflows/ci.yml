@@ -15,8 +15,6 @@ name: CI
 #
 # Network note: `nargo compile` fetches the git dependencies declared in each
 # Nargo.toml (github.com/zkpassport, github.com/noir-lang) on a cold cache.
-# The versions are tag-pinned in Nargo.toml, and the fetched tree is part of
-# the cached ~/.nargo, so a warm cache compiles without touching the network.
 
 on:
   pull_request:
@@ -45,49 +43,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # toolchain.env is the single source of truth for the pins; export it
-      # so the cache key and the install steps can never disagree with it.
+      # so the version check below cannot disagree with it.
       - name: Read toolchain pins
         run: cat toolchain.env | grep -E '^(NARGO|BB)_VERSION=' >> "$GITHUB_ENV"
 
-      # nargo and bb are ~hundreds of MB and are re-downloaded on every run
-      # otherwise. Keyed on BOTH pinned versions, so a bump in toolchain.env
-      # invalidates the cache automatically rather than silently reusing the
-      # wrong toolchain — which would silently change what release.yml would
-      # later build from the same cache.
-      - name: Cache Noir toolchains
-        id: noir-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.nargo
-            ~/.bb
-          key: noir-${{ runner.os }}-nargo-${{ env.NARGO_VERSION }}-bb-${{ env.BB_VERSION }}
-
-      - name: Install nargo (pinned)
-        if: steps.noir-cache.outputs.cache-hit != 'true'
+      - name: Install nargo and bb (pinned by sha256)
         run: |
           set -euo pipefail
-          curl -L https://raw.githubusercontent.com/noir-lang/noirup/main/install | bash
-          export PATH="$HOME/.nargo/bin:$PATH"
-          noirup --version "${NARGO_VERSION}"
-          nargo --version
-
-      - name: Install barretenberg (pinned)
-        if: steps.noir-cache.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          curl -L https://raw.githubusercontent.com/AztecProtocol/aztec-packages/master/barretenberg/bbup/install | bash
-          export PATH="$HOME/.bb:$PATH"
-          bbup --version "${BB_VERSION}"
-          bb --version
-
-      # The install steps above put nothing on the persistent PATH, and are
-      # skipped entirely on a cache hit — so do it unconditionally here.
-      - name: Put Noir toolchains on PATH
-        run: |
-          set -euo pipefail
-          echo "$HOME/.nargo/bin" >> "$GITHUB_PATH"
-          echo "$HOME/.bb" >> "$GITHUB_PATH"
+          ./scripts/install-toolchain.sh "$RUNNER_TEMP/noir/bin"
+          echo "$RUNNER_TEMP/noir/bin" >> "$GITHUB_PATH"
 
       - name: Verify pinned toolchain versions
         run: |
