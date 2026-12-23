@@ -50,7 +50,8 @@
 # Requires the pinned toolchain from toolchain.env; refuses to run otherwise,
 # because artifacts built by any other version are not comparable.
 # `nargo compile` fetches git dependencies (zkpassport/noir-lang) over the
-# network on a cold cache.
+# network on a cold cache; scripts/noir-libraries.py then refuses one that is
+# not at the commit noir-libraries.lock names.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -107,6 +108,7 @@ for dir in "$ROOT"/circuits/*/; do
   echo "==> $circuit (package $pkg)"
 
   (cd "$dir" && nargo compile --silence-warnings)
+  python3 -I "$ROOT/scripts/noir-libraries.py" "$dir"
 
   mkdir -p "$OUT/$circuit"
 

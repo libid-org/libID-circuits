@@ -109,8 +109,10 @@ bundle and the deployed verifier contracts must roll together**. Both scripts
 refuse to run under any other version.
 
 `nargo compile` fetches the tag-pinned git dependencies in each `Nargo.toml`
-(zkpassport/noir_rsa, noir-lang/bignum, sha256, noir_base64, keccak256) into
-`~/nargo` on first run; after that the build works from the local cache.
+into `~/nargo` on first run, with the libraries those depend on; after that
+the build works from the local cache. `noir-libraries.lock` names the commit
+of each library's tag, and `scripts/build.sh` refuses a library at any other
+commit or with changed files. A new tag in a `Nargo.toml` moves its line there.
 
 ## Building the artifacts
 
