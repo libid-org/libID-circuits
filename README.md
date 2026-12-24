@@ -211,12 +211,12 @@ synthetic RSA-2048 key, its constants in `scripts/oidc_fixture.py`, for the fixt
 
 ## Releases
 
-To release, push the tag `v<version>` on a commit of `main`. The release
-workflow builds the artifacts from source with the pinned toolchain
-(`scripts/build.sh`) and, as its last step, publishes the GitHub release with
-the files below. A tag on any other commit fails the run. A draft release made
-for the tag beforehand keeps its title and notes; a run that fails part-way
-leaves a draft.
+To release, push the tag `v<version>` on a commit of `main` whose CI passed the
+job `Circuits`. The release workflow builds the artifacts from source with the
+pinned toolchain (`scripts/build.sh`) and, as its last step, publishes the
+GitHub release with the files below. A tag on any other commit fails the run. A
+draft release made for the tag beforehand keeps its title and notes; a run that
+fails part-way leaves a draft.
 
 - `libid-circuits-<version>-<circuit>.tar.gz` — one per circuit, containing
   `<package>.json`, `vk`, `vk_hash`, `<Contract>.sol`, `platforms.json` and
