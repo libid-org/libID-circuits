@@ -1,8 +1,8 @@
 name: Release
 
-# Pushing a tag v<version> on a commit of main builds the artifacts FROM SOURCE
-# with the pinned toolchain, packages them, and publishes them as the GitHub
-# release of that tag:
+# Pushing a tag v<version> on a commit of main whose CI passed the job Circuits
+# builds the artifacts FROM SOURCE with the pinned toolchain, packages them, and
+# publishes them as the GitHub release of that tag:
 #
 #   libid-circuits-<version>-<circuit>.tar.gz   one per circuit, containing
 #                                               <package>.json, vk, vk_hash,
@@ -41,6 +41,8 @@ concurrency:
 permissions:
   # scripts/publish-release.sh creates and publishes the release.
   contents: write
+  # The check of the commit's CI reads its runs and their jobs.
+  actions: read
 
 jobs:
   publish-artifacts:
@@ -65,6 +67,28 @@ jobs:
             exit 1
           }
           echo "tag: $TAG  commit: $commit (on main)"
+
+      # Circuits proves and verifies every circuit, which this build does not.
+      # The job's own conclusion is read, not the run's: a failed DCO reddens
+      # the run too.
+      - name: CI passed Circuits at the commit
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse HEAD)"
+          runs="$(gh run list --workflow ci.yml --branch main --event push --commit "$commit" \
+            --json databaseId --jq '.[].databaseId')"
+          for run in $runs; do
+            circuits="$(gh api "repos/$GH_REPO/actions/runs/$run/jobs" \
+              --jq '.jobs[] | select(.name == "Circuits") | .conclusion // .status')"
+            echo "CI run $run: Circuits ${circuits:-missing}"
+            if [ "$circuits" = success ]; then exit 0; fi
+          done
+          echo "::error::$TAG: CI on main has not passed Circuits at $commit; wait for it or re-run it, then re-run this job, or tag a commit that has it"
+          exit 1
 
       - name: Read toolchain pins
         run: cat toolchain.env | grep -E '^(NARGO|BB)_VERSION=' >> "$GITHUB_ENV"

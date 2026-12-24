@@ -36,6 +36,7 @@ jobs:
   # Circuits: pinned toolchain, tests, full artifact build, verifier check.
   # ---------------------------------------------------------------------------
   circuits:
+    # release.yml requires this job to pass on main, by name.
     name: Circuits
     runs-on: ubuntu-latest
     timeout-minutes: 30
