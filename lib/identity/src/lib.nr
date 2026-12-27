@@ -53,7 +53,7 @@ pub fn hash_commit<let MAX_PLAIN: u32>(
     for i in 0..BLINDER_LEN {
         input[plaintext_len + i] = blinder[i];
     }
-    sha256_var(input, plaintext_len + BLINDER_LEN)
+    sha256_bounded(input, plaintext_len + BLINDER_LEN)
 }
 
 /// A compiled tag in the shape `node_halves` takes.
@@ -113,6 +113,80 @@ pub fn sha256_block<let N: u32>(msg: [u8; N], len: u32) -> [u8; 32] {
     let mut out: [u8; 32] = [0; 32];
     for j in 0..8 {
         let bytes: [u8; 4] = (state[j] as Field).to_be_bytes();
+        for k in 0..4 {
+            out[4 * j + k] = bytes[k];
+        }
+    }
+    out
+}
+
+/// SHA-256 of `msg[0..len]` in `ceil((N + 9) / 64)` compressions — the exact
+/// number of blocks the longest message in `msg` pads to.
+pub fn sha256_bounded<let N: u32>(msg: [u8; N], len: u32) -> [u8; 32] {
+    std::static_assert(
+        N < (1 << 29),
+        "message buffer too long for 32-bit bit length",
+    );
+    assert(len <= N, "message longer than its buffer");
+
+    let num_blocks = (N + 72) / 64;
+    let mut state = SHA256_IV;
+    let mut digest_state: [Field; 8] = [0; 8];
+    // 1 while `i < len`; drops to 0 at `i == len` where `0x80` is placed.
+    let mut inside: Field = 1;
+    // True once `len` fits in a block already processed.
+    let mut done = false;
+
+    for b in 0..num_blocks {
+        let fits = if b + 1 == num_blocks {
+            true
+        } else {
+            len < 64 * b + 56
+        };
+        let is_last_bool = fits & !done;
+        let is_last = is_last_bool as Field;
+        done = fits;
+
+        let mut words: [u32; 16] = [0; 16];
+        for w in 0..16 {
+            let base = 64 * b + 4 * w;
+            if base <= N {
+                let mut word: Field = 0;
+                for k in 0..4 {
+                    let i = base + k;
+                    if i < N {
+                        let end = (i == len) as Field;
+                        inside *= 1 - end;
+                        word = word * 256 + msg[i] as Field * inside + 0x80 * end;
+                    } else if i == N {
+                        let end = (i == len) as Field;
+                        word = word * 256 + 0x80 * end;
+                    } else {
+                        word = word * 256;
+                    }
+                }
+                if w == 15 {
+                    // When `is_last == 1`, `len < 64 * b + 56`, so bytes 60..63 are
+                    // strictly past `len` and `word == 0` before adding the bit length.
+                    word += is_last * (8 * len as Field);
+                }
+                // Safety: `word` is four bytes or `8 * len < 2^32`; the assert pins the hint to it.
+                words[w] = unsafe { to_u32(word) };
+                assert(words[w] as Field == word);
+            } else if w == 15 {
+                words[15] = if is_last_bool { 8 * len } else { 0 };
+            }
+        }
+
+        state = sha256_compression(words, state);
+        for j in 0..8 {
+            digest_state[j] += is_last * state[j] as Field;
+        }
+    }
+
+    let mut out: [u8; 32] = [0; 32];
+    for j in 0..8 {
+        let bytes: [u8; 4] = digest_state[j].to_be_bytes();
         for k in 0..4 {
             out[4 * j + k] = bytes[k];
         }
@@ -182,7 +256,7 @@ pub fn node_halves<let MAX: u32>(
     for i in 0..MAX {
         preimage[tag_len + i] = value[i];
     }
-    halves(sha256_var(preimage, tag_len + len))
+    halves(sha256_bounded(preimage, tag_len + len))
 }
 
 /// A byte of a JSON string as sent: printable ASCII, not `"` or `\`. A value
